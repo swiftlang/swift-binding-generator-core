@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 @_exported import SwiftExtractConfigurationShared
+import SwiftIfConfig
 
 /// The configuration surface required by the language-neutral `SwiftExtract`
 /// analysis layer.
@@ -34,6 +35,13 @@ public protocol SwiftExtractConfiguration {
 
   /// Optional path to a JSON `StaticBuildConfiguration` used to resolve `#if`.
   var staticBuildConfigurationFile: String? { get }
+
+  /// Optional build configuration used to resolve `#if`, for callers that
+  /// know the configuration of the code they analyze, such as its target
+  /// platform or custom conditions. Takes precedence over
+  /// `staticBuildConfigurationFile`. When both are `nil`, the analyzer uses
+  /// `SwiftExtractDefaultBuildConfiguration`.
+  var buildConfiguration: (any BuildConfiguration)? { get }
 
   /// Glob patterns selecting which Swift files/types to extract.
   var swiftFilterInclude: [String]? { get }
@@ -89,6 +97,8 @@ public protocol SwiftExtractConfiguration {
 }
 
 extension SwiftExtractConfiguration {
+  public var buildConfiguration: (any BuildConfiguration)? { nil }
+
   public var availableImportModules: Set<String> { [] }
 
   public var allowUnresolvedTypeReferences: Bool { false }
@@ -106,6 +116,7 @@ extension SwiftExtractConfiguration {
 public struct DefaultSwiftExtractConfiguration: SwiftExtractConfiguration {
   public var swiftModule: String?
   public var staticBuildConfigurationFile: String?
+  public var buildConfiguration: (any BuildConfiguration)?
   public var swiftFilterInclude: [String]?
   public var swiftFilterExclude: [String]?
   public var importedModuleStubs: [String: [String]]?
@@ -123,7 +134,8 @@ public struct DefaultSwiftExtractConfiguration: SwiftExtractConfiguration {
     swiftFilterExclude: [String]? = nil,
     importedModuleStubs: [String: [String]]? = nil,
     availableImportModules: Set<String> = [],
-    allowUnresolvedTypeReferences: Bool = false
+    allowUnresolvedTypeReferences: Bool = false,
+    buildConfiguration: (any BuildConfiguration)? = nil
   ) {
     self.swiftModule = swiftModule
     self.effectiveMinimumInputAccessLevelMode = accessLevel
@@ -134,5 +146,6 @@ public struct DefaultSwiftExtractConfiguration: SwiftExtractConfiguration {
     self.importedModuleStubs = importedModuleStubs
     self.availableImportModules = availableImportModules
     self.allowUnresolvedTypeReferences = allowUnresolvedTypeReferences
+    self.buildConfiguration = buildConfiguration
   }
 }

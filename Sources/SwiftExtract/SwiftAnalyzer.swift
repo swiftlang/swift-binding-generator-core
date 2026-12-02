@@ -95,7 +95,9 @@ public final class SwiftAnalyzer {
     self.extractDecider = extractDecider
     self.diagnosticsSink = diagnosticsSink
 
-    if let staticBuildConfigPath = config.staticBuildConfigurationFile {
+    if let buildConfiguration = config.buildConfiguration {
+      self.buildConfig = SwiftAnalyzer.overlayingAvailableModules(buildConfiguration, config.availableImportModules)
+    } else if let staticBuildConfigPath = config.staticBuildConfigurationFile {
       do {
         let data = try Data(contentsOf: URL(fileURLWithPath: staticBuildConfigPath))
         let decoder = JSONDecoder()

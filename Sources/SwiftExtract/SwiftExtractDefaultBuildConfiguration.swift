@@ -20,20 +20,24 @@ import SwiftSyntax
 public struct SwiftExtractDefaultBuildConfiguration: BuildConfiguration {
   public static let shared = SwiftExtractDefaultBuildConfiguration()
 
-  private var base: StaticBuildConfiguration
-
-  public init() {
+  /// Loaded on first use, so analyses that supply their own build
+  /// configuration never read the bundled resource.
+  private static let loadedBase: StaticBuildConfiguration = {
     guard let url = Bundle.module.url(forResource: "static-build-config", withExtension: "json") else {
       fatalError("static-build-config.json is not found in module bundle")
     }
     do {
       let data = try Data(contentsOf: url)
       let decoder = JSONDecoder()
-      base = try decoder.decode(StaticBuildConfiguration.self, from: data)
+      return try decoder.decode(StaticBuildConfiguration.self, from: data)
     } catch {
       fatalError("\(error)")
     }
-  }
+  }()
+
+  private var base: StaticBuildConfiguration { Self.loadedBase }
+
+  public init() {}
 
   public func isCustomConditionSet(name: String) throws -> Bool {
     base.isCustomConditionSet(name: name)

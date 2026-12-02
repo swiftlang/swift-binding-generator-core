@@ -76,6 +76,7 @@ let package = Package(
         "SwiftExtract",
         .product(name: "SwiftSyntax", package: "swift-syntax"),
         .product(name: "SwiftParser", package: "swift-syntax"),
+        .product(name: "SwiftIfConfig", package: "swift-syntax"),
       ]
     ),
   ]
