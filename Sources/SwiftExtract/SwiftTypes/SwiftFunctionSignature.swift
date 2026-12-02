@@ -164,6 +164,7 @@ extension SwiftFunctionSignature {
       genericParameters: genericParams,
       genericRequirements: genericRequirements
     )
+    self.spellBareProtocolsAsExistentials()
   }
 
   public init(
@@ -264,6 +265,7 @@ extension SwiftFunctionSignature {
       }
 
     self.isDistributed = node.modifiers.contains { $0.name.tokenKind == .keyword(.distributed) }
+    self.spellBareProtocolsAsExistentials()
   }
 
   /// `Self` or `Self?` as a result of a struct's, an enum's or a class's member: the type itself. In a
@@ -580,6 +582,7 @@ extension SwiftFunctionSignature {
     self.isNonisolated = varNode.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
     self.genericParameters = []
     self.genericRequirements = []
+    self.spellBareProtocolsAsExistentials()
   }
 
   public init(
@@ -637,6 +640,15 @@ extension SwiftFunctionSignature {
     self.parameters = nodeParameters
     self.genericParameters = []
     self.genericRequirements = []
+    self.spellBareProtocolsAsExistentials()
+  }
+
+  /// A bare protocol in a parameter or result type is an existential (`any P`), not a concrete type.
+  private mutating func spellBareProtocolsAsExistentials() {
+    for index in parameters.indices {
+      parameters[index].type = parameters[index].type.existentialForBareProtocols
+    }
+    result.type = result.type.existentialForBareProtocols
   }
 
   struct AccessorEffects {
