@@ -80,10 +80,11 @@ extension SwiftFunctionType {
     self.convention = convention
     self.isEscaping = isEscaping
     self.parameters = try node.parameters.map { param in
-      let isInout = param.inoutKeyword != nil
+      let (type, convention, isIsolated) = SwiftParameter.splitSpecifiers(of: param.type)
       return SwiftParameter(
-        convention: isInout ? .inout : .byValue,
-        type: try SwiftType(param.type, lookupContext: lookupContext)
+        convention: param.inoutKeyword != nil ? .inout : convention,
+        type: try SwiftType(type, lookupContext: lookupContext),
+        isIsolated: isIsolated
       )
     }
 

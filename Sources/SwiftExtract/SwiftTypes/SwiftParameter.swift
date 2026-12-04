@@ -115,38 +115,50 @@ extension SwiftParameter {
 }
 
 extension SwiftParameter {
+  /// Splits the parameter specifiers (like `inout` or `borrowing`) off `type`.
+  ///
+  /// The type is returned unchanged when it carries attributes or a specifier
+  /// that is not a parameter convention.
+  static func splitSpecifiers(
+    of type: TypeSyntax
+  ) -> (type: TypeSyntax, convention: SwiftParameterConvention, isIsolated: Bool) {
+    guard let attributedType = type.as(AttributedTypeSyntax.self) else {
+      return (type, .byValue, false)
+    }
+    var convention = SwiftParameterConvention.byValue
+    var isIsolated = false
+    var sawUnknownSpecifier = false
+    for specifier in attributedType.specifiers {
+      guard case .simpleTypeSpecifier(let simple) = specifier else {
+        sawUnknownSpecifier = true
+        continue
+      }
+
+      switch simple.specifier.tokenKind {
+      case .keyword(.borrowing), .keyword(.__shared):
+        break
+      case .keyword(.consuming), .keyword(.__consuming), .keyword(.__owned):
+        convention = .consuming
+      case .keyword(.inout):
+        convention = .inout
+      case .keyword(.isolated):
+        isIsolated = true
+      default:
+        sawUnknownSpecifier = true
+      }
+    }
+
+    // Ignore anything else in the attributed type.
+    guard !sawUnknownSpecifier && attributedType.attributes.isEmpty else {
+      return (type, .byValue, false)
+    }
+    return (attributedType.baseType, convention, isIsolated)
+  }
+
   public init(_ node: FunctionParameterSyntax, lookupContext: SwiftTypeLookupContext) throws {
     // Determine the convention. The default is by-value, but there are
     // specifiers on the type for other conventions (like `inout`).
-    var type = node.type
-    var convention = SwiftParameterConvention.byValue
-    var isIsolated = false
-    if let attributedType = type.as(AttributedTypeSyntax.self) {
-      var sawUnknownSpecifier = false
-      for specifier in attributedType.specifiers {
-        guard case .simpleTypeSpecifier(let simple) = specifier else {
-          sawUnknownSpecifier = true
-          continue
-        }
-
-        switch simple.specifier.tokenKind {
-        case .keyword(.consuming), .keyword(.__consuming), .keyword(.__owned):
-          convention = .consuming
-        case .keyword(.inout):
-          convention = .inout
-        case .keyword(.isolated):
-          isIsolated = true
-        default:
-          sawUnknownSpecifier = true
-          break
-        }
-      }
-
-      // Ignore anything else in the attributed type.
-      if !sawUnknownSpecifier && attributedType.attributes.isEmpty {
-        type = attributedType.baseType
-      }
-    }
+    let (type, convention, isIsolated) = Self.splitSpecifiers(of: node.type)
     self.convention = convention
     self.isIsolated = isIsolated
 
