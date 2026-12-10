@@ -103,6 +103,80 @@ struct ExtractionControlSuite {
     #expect(Set(result.extractedGlobalFuncs.map(\.name)) == ["reveal", "hoard"])
   }
 
+  @Test func skipDeclarationsWithIncludeFilter() throws {
+    let config = DefaultSwiftExtractConfiguration(
+      swiftFilterInclude: ["Visible", "Holder", "Box"]
+    )
+    let result = try analyze(
+      sources: [
+        (
+          "/fake/Source.swift",
+          """
+          public struct Visible {}
+          public struct Secret {}
+
+          public enum Box {
+            case visible(Visible)
+            case hidden(Secret)
+          }
+
+          public class Holder {
+            public init(visible: Visible) {}
+            public init(secret: Secret) {}
+            public var visible: Visible { fatalError() }
+            public var secret: Secret { fatalError() }
+          }
+          """
+        )
+      ],
+      moduleName: "Example",
+      config: config
+    )
+
+    #expect(result.extractedTypes["Visible"] != nil)
+    #expect(result.extractedTypes["Secret"] == nil)
+
+    let box = try #require(result.extractedTypes["Box"])
+    #expect(box.cases.count == 1)
+    #expect(box.cases.first?.name == "visible")
+
+    let holder = try #require(result.extractedTypes["Holder"])
+    #expect(holder.initializers.count == 1)
+    #expect(holder.initializers.first?.functionSignature.parameters.first?.argumentLabel == "visible")
+    #expect(holder.variables.count == 1)
+    #expect(holder.variables.first?.name == "visible")
+  }
+
+  @Test func skipDeclarationsWithExcludeFilter() throws {
+    let config = DefaultSwiftExtractConfiguration(
+      swiftFilterExclude: ["Group.Hidden"]
+    )
+    let result = try analyze(
+      sources: [
+        (
+          "/fake/Source.swift",
+          """
+          public struct APIClient {
+            public init(payload: Group.Hidden.Payload?) {}
+            public init(baseURL: String) {}
+          }
+          public enum Group {
+            public struct Hidden {
+              public struct Payload {}
+            }
+          }
+          """
+        )
+      ],
+      moduleName: "Example",
+      config: config
+    )
+
+    let client = try #require(result.extractedTypes["APIClient"])
+    #expect(client.initializers.count == 1)
+    #expect(client.initializers.first?.functionSignature.parameters.first?.argumentLabel == "baseURL")
+  }
+
   @Test(arguments: [true, false])
   func unresolvedExtensionIsReportedOnlyIfMembersShouldBeExtracted(extractsExtensionMembers: Bool) throws {
     let sink = CollectingDiagnosticsSink()
