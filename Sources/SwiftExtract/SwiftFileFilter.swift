@@ -286,3 +286,13 @@ public func shouldExtractSwiftType(qualifiedName: String, config: any SwiftExtra
 
   return true
 }
+
+public func shouldExtractSwiftType(_ type: SwiftNominalTypeDeclaration, config: any SwiftExtractConfiguration) -> Bool {
+  guard shouldExtractSwiftType(qualifiedName: type.qualifiedName, config: config) else {
+    return false
+  }
+  if let parent = type.parent {
+    return shouldExtractSwiftType(parent, config: config)
+  }
+  return true
+}

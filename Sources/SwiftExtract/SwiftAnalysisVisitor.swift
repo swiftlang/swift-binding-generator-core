@@ -925,7 +925,10 @@ final class SwiftAnalysisVisitor {
         for argument in nominal.genericArguments {
           try check(argument)
         }
-        guard analyzer.extractDecider.isExtracted(nominal.nominalTypeDecl) else {
+        guard
+          analyzer.extractDecider.isExtracted(nominal.nominalTypeDecl)
+            && shouldExtractSwiftType(nominal.nominalTypeDecl, config: config)
+        else {
           throw UnextractedTypeError(typeName: nominal.nominalTypeDecl.qualifiedName)
         }
       case .tuple(let elements):
