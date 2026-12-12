@@ -981,7 +981,7 @@ final class SwiftAnalysisVisitor {
     reason: String,
     error: (any Error)? = nil
   ) {
-    let message = "Failed to import: \(name) in module '\(analyzer.swiftModuleName)'; \(reason)"
+    let message = "Failed to import `\(name)` from module '\(analyzer.swiftModuleName)': \(reason)"
     self.log.warning(self.makeMissingTypeMessage(message))
     analyzer.diagnosticsSink?.emit(
       SwiftExtractDiagnostic(

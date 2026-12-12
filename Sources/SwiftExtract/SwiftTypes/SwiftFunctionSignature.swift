@@ -827,6 +827,47 @@ public enum SwiftFunctionTranslationError: Error {
   case layoutRequirement(GenericRequirementSyntax)
 }
 
+extension SwiftFunctionTranslationError: CustomStringConvertible {
+  /// A one-line, human readable reason that quotes the offending source in backticks,
+  /// so warnings are debuggable without dumping the syntax tree payload.
+  public var description: String {
+    switch self {
+    case .throws(let node):
+      "the `\(Self.snippet(node))` clause is not supported"
+    case .async(let node):
+      "`\(Self.snippet(node))` declarations are not supported"
+    case .missingEnclosingType(let node):
+      "the initializer `\(Self.summary(of: node))` is not declared inside a type, so there is no type to construct"
+    case .failableInitializer(let node):
+      "the failable initializer `\(Self.summary(of: node))` is not supported"
+    case .multipleBindings(let node):
+      "the declaration `\(Self.snippet(node))` declares multiple bindings at once, which is not supported"
+    case .missingTypeAnnotation(let node):
+      "the property `\(Self.snippet(node))` has no type annotation, and its type could not be inferred from the initial value"
+    case .unsupportedAccessor(let node):
+      "the `\(Self.snippet(node.accessorSpecifier))` accessor is not supported"
+    case .genericParameterSpecifier(let node):
+      "the generic parameter `\(Self.snippet(node))` uses a specifier that is not supported"
+    case .expressionInGenericRequirement(let node):
+      "the generic requirement `\(Self.snippet(node))` contains an expression where a type was expected"
+    case .layoutRequirement(let node):
+      "the layout requirement `\(Self.snippet(node))` is not supported"
+    }
+  }
+
+  /// `init(a:b:)` or `init?(a:b:)`.
+  private static func summary(of node: InitializerDeclSyntax) -> String {
+    let labels = node.signature.parameterClause.parameters.map { "\($0.firstName.text):" }.joined()
+    return "init\(node.optionalMark?.text ?? "")(\(labels))"
+  }
+
+  /// The node's source text collapsed to one line and truncated.
+  private static func snippet(_ node: some SyntaxProtocol) -> String {
+    let text = node.trimmedDescription.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return text.count > 100 ? text.prefix(97) + "..." : text
+  }
+}
+
 extension SwiftNominalTypeDeclaration {
   /// Whether this type, or a type it's nested in, is generic.
   fileprivate var isInGenericContext: Bool {
