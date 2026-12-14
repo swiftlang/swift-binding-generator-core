@@ -176,8 +176,6 @@ extension SwiftAnalyzer {
       visitor.visit(inputFile: input)
     }
 
-    visitor.processDeferredProtocolExtensions()
-
     try hook(self)
 
     // Apply any specializations registered after their target types were visited
@@ -373,13 +371,13 @@ extension SwiftAnalyzer {
       return true
     }
     for extractedType in self.extractedTypes.values {
-      if extractedType.initializers.contains(where: check) {
-        return true
-      }
-      if extractedType.methods.contains(where: check) {
-        return true
-      }
-      if extractedType.variables.contains(where: check) {
+      if extractedType.initializers.contains(where: check)
+        || extractedType.methods.contains(where: check)
+        || extractedType.variables.contains(where: check)
+        || extractedType.protocolExtensionInitializers.contains(where: check)
+        || extractedType.protocolExtensionMethods.contains(where: check)
+        || extractedType.protocolExtensionVariables.contains(where: check)
+      {
         return true
       }
     }

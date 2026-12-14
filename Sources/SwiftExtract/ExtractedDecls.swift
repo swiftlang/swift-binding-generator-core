@@ -49,22 +49,19 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
     self.swiftNominal.sourceFilePath
   }
 
-  // Backing storage for member collections
+  // For protocols these collections contain only requirements declared in the protocol body.
   public var initializers: [ExtractedFunc] = []
   public var methods: [ExtractedFunc] = []
   public var variables: [ExtractedFunc] = []
   public var cases: [ExtractedEnumCase] = []
 
-  /// If this nominal is a protocol, stores default implementations provided in protocol extensions.
-  public var protocolDefaultImplementations: [ExtractedFunc] = []
-
-  /// If this nominal is a protocol, stores initializers declared in protocol extensions that are not protocol requirements.
+  /// If this nominal is a protocol, stores initializers declared in protocol extensions.
   public var protocolExtensionInitializers: [ExtractedFunc] = []
 
-  /// If this nominal is a protocol, stores methods declared in protocol extensions that are not protocol requirements.
+  /// If this nominal is a protocol, stores methods declared in protocol extensions.
   public var protocolExtensionMethods: [ExtractedFunc] = []
 
-  /// If this nominal is a protocol, stores variables declared in protocol extensions that are not protocol requirements.
+  /// If this nominal is a protocol, stores variables declared in protocol extensions.
   public var protocolExtensionVariables: [ExtractedFunc] = []
 
   public var inheritedTypes: [SwiftType]
@@ -132,7 +129,6 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
     self.methods = base.methods.map { $0.clone(for: selfType) }
     self.variables = base.variables.map { $0.clone(for: selfType) }
     self.cases = base.cases.map { $0.clone(for: selfType) }
-    self.protocolDefaultImplementations = base.protocolDefaultImplementations.map { $0.clone(for: selfType) }
     self.protocolExtensionInitializers = base.protocolExtensionInitializers.map { $0.clone(for: selfType) }
     self.protocolExtensionMethods = base.protocolExtensionMethods.map { $0.clone(for: selfType) }
     self.protocolExtensionVariables = base.protocolExtensionVariables.map { $0.clone(for: selfType) }
@@ -256,7 +252,8 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
     return false
   }
 
-  /// Returns whether `candidate` satisfies the protocol requirement `requirement`.
+  /// Match extracted signatures without type checking the implementation.
+  /// Local parameter names and default argument expressions do not affect the match.
   public static func satisfiesProtocolRequirement(
     candidate: ExtractedFunc,
     requirement: ExtractedFunc
@@ -272,23 +269,45 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
     let cSig = candidate.functionSignature
     let rSig = requirement.functionSignature
 
-    guard cSig.isAsync == rSig.isAsync else {
+    // A witness can be synchronous or non-throwing even if the requirement isn't.
+    guard !cSig.isAsync || rSig.isAsync,
+      !cSig.isThrowing || rSig.isThrowing,
+      cSig.parameters.count == rSig.parameters.count,
+      cSig.genericParameters.count == rSig.genericParameters.count
+    else {
+      return false
+    }
+    if case .instance(.inout, _) = cSig.selfParameter,
+      case .instance(.byValue, _) = rSig.selfParameter
+    {
       return false
     }
 
-    // A non-throwing candidate can satisfy a throwing requirement,
-    // but a throwing candidate cannot satisfy a non-throwing requirement.
-    if cSig.isThrowing && !rSig.isThrowing {
-      return false
+    // Generic parameters are distinct declarations even when spelled identically.
+    var substitutions: [String: SwiftType] = [:]
+    for (candidateParam, requiredParam) in zip(cSig.genericParameters, rSig.genericParameters) {
+      substitutions[candidateParam.name] = .genericParameter(requiredParam)
     }
-
-    guard cSig.parameters.count == rSig.parameters.count else {
+    func normalized(_ type: SwiftType) -> SwiftType {
+      type.substituting(genericParameters: substitutions)
+    }
+    for constraint in cSig.genericRequirements {
+      let mapped: SwiftGenericRequirement
+      switch constraint {
+      case .inherits(let lhs, let rhs): mapped = .inherits(normalized(lhs), normalized(rhs))
+      case .equals(let lhs, let rhs): mapped = .equals(normalized(lhs), normalized(rhs))
+      }
+      guard rSig.genericRequirements.contains(mapped) else { return false }
+    }
+    if cSig.isThrowing, let requiredError = rSig.thrownTypedError,
+      cSig.thrownTypedError.map(normalized) != requiredError
+    {
       return false
     }
 
     for (cParam, rParam) in zip(cSig.parameters, rSig.parameters) {
       guard cParam.argumentLabel == rParam.argumentLabel,
-        cParam.type == rParam.type,
+        normalized(cParam.type) == rParam.type,
         cParam.convention == rParam.convention,
         cParam.isVariadic == rParam.isVariadic
       else {
@@ -296,35 +315,40 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
       }
     }
 
-    let resultsMatch =
-      cSig.result == rSig.result
-      || (cSig.result.type.isVoid && rSig.result.type.isVoid)
-    guard resultsMatch else {
-      return false
+    // Initializers produce the conforming Self, which can be a refined protocol here.
+    // A non-failable initializer can also satisfy a failable requirement.
+    if candidate.apiKind == .initializer {
+      return candidate.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark == nil
+        || requirement.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark != nil
     }
 
-    return true
+    return normalized(cSig.result.type) == rSig.result.type
+      || (cSig.result.type.isVoid && rSig.result.type.isVoid)
   }
 
-  /// Finds an existing protocol requirement that `candidate` satisfies in this protocol
-  /// or in any transitively inherited protocol.
+  /// Finds the requirement implemented by a protocol extension member, if any.
+  /// Call after analysis so all declarations have been visited. Pass `AnalysisResult.extractedTypes`
+  /// to include requirements from inherited protocols.
   public func findProtocolRequirement(
     satisfying candidate: ExtractedFunc,
     in extractedTypes: [SwiftTypeName: ExtractedNominalType] = [:]
   ) -> ExtractedFunc? {
+    guard swiftNominal.kind == .protocol else { return nil }
     var visited: Set<ObjectIdentifier> = []
-    var queue: [ExtractedNominalType] = [self]
+    var queue: ArraySlice<ExtractedNominalType> = [self]
 
-    while !queue.isEmpty {
-      let current = queue.removeFirst()
+    while let current = queue.popFirst() {
       guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
 
-      let pool = switch candidate.apiKind {
-      case .getter, .setter, .subscriptGetter, .subscriptSetter:
-        current.variables
-      default:
-        current.methods
-      }
+      let pool =
+        switch candidate.apiKind {
+        case .initializer:
+          current.initializers
+        case .getter, .setter, .subscriptGetter, .subscriptSetter:
+          current.variables
+        default:
+          current.methods
+        }
 
       if let match = pool.first(where: {
         Self.satisfiesProtocolRequirement(candidate: candidate, requirement: $0)
@@ -335,7 +359,8 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
       for inherited in current.inheritedTypes {
         if let nominalDecl = inherited.asNominalTypeDeclaration,
           nominalDecl.kind == .protocol,
-          let parentType = extractedTypes[nominalDecl.qualifiedName]
+          let parentType = extractedTypes[nominalDecl.qualifiedName],
+          parentType.swiftNominal.identity == nominalDecl.identity
         {
           queue.append(parentType)
         }
