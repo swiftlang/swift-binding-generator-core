@@ -509,7 +509,28 @@ public final class ExtractedFunc: ExtractedSwiftDecl, CustomStringConvertible {
 }
 
 extension ExtractedFunc {
+  /// Each `some P` parameter introduces a distinct implicit generic parameter
+  private var signatureForMatching: SwiftFunctionSignature {
+    var signature = functionSignature
+    for (index, parameter) in functionSignature.parameters.enumerated() {
+      guard case .opaque(let constraint) = parameter.type else { continue }
+      let generic = SwiftGenericParameterDeclaration(
+        sourceFilePath: sourceFilePath ?? "",
+        moduleName: module,
+        node: GenericParameterSyntax(name: .identifier("$opaque\(index)"))
+      )
+      signature.genericParameters.append(generic)
+      signature.genericRequirements.append(.inherits(.genericParameter(generic), constraint))
+      signature.parameters[index].type = .genericParameter(generic)
+    }
+    return signature
+  }
+
   /// Whether this signature can satisfy the given requirement, without type checking the implementation.
+  ///
+  /// This approximation matches generic parameters one-to-one in declaration order.
+  /// After substitution, it compares function types for equality without checking
+  /// parameter contravariance or result covariance.
   public func satisfies(_ requirement: ExtractedFunc) -> Bool {
     guard self.apiKind == requirement.apiKind,
       self.name == requirement.name,
@@ -519,8 +540,8 @@ extension ExtractedFunc {
       return false
     }
 
-    let cSig = self.functionSignature
-    let rSig = requirement.functionSignature
+    let cSig = self.signatureForMatching
+    let rSig = requirement.signatureForMatching
 
     // A witness can be synchronous or non-throwing even if the requirement isn't.
     guard !cSig.isAsync || rSig.isAsync,

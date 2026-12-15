@@ -96,6 +96,26 @@ struct ProtocolRequirementTests {
       true
     ),
     (
+      "func use(_ value: some P)",
+      "func use<T>(_ value: T) where T: P {}",
+      true
+    ),
+    (
+      "func use<T>(_ value: T)",
+      "func use(_ value: some P) {}",
+      false
+    ),
+    (
+      "func pair<T: P, U: P>(_ a: T, _ b: U)",
+      "func pair(_ a: some P, _ b: some P) {}",
+      true
+    ),
+    (
+      "func pair(_ a: some P, _ b: some P)",
+      "func pair<T: P>(_ a: T, _ b: T) {}",
+      false
+    ),
+    (
       "func consume<T>(_ value: T)",
       "func consume<U: P>(_ value: U) {}",
       false
