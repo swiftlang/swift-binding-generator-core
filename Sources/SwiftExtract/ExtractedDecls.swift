@@ -251,124 +251,6 @@ public final class ExtractedNominalType: ExtractedSwiftDecl {
     }
     return false
   }
-
-  /// Match extracted signatures without type checking the implementation.
-  /// Local parameter names and default argument expressions do not affect the match.
-  public static func satisfiesProtocolRequirement(
-    candidate: ExtractedFunc,
-    requirement: ExtractedFunc
-  ) -> Bool {
-    guard candidate.apiKind == requirement.apiKind,
-      candidate.name == requirement.name,
-      candidate.isStatic == requirement.isStatic,
-      candidate.isClass == requirement.isClass
-    else {
-      return false
-    }
-
-    let cSig = candidate.functionSignature
-    let rSig = requirement.functionSignature
-
-    // A witness can be synchronous or non-throwing even if the requirement isn't.
-    guard !cSig.isAsync || rSig.isAsync,
-      !cSig.isThrowing || rSig.isThrowing,
-      cSig.parameters.count == rSig.parameters.count,
-      cSig.genericParameters.count == rSig.genericParameters.count
-    else {
-      return false
-    }
-    if case .instance(.inout, _) = cSig.selfParameter,
-      case .instance(.byValue, _) = rSig.selfParameter
-    {
-      return false
-    }
-
-    // Generic parameters are distinct declarations even when spelled identically.
-    var substitutions: [String: SwiftType] = [:]
-    for (candidateParam, requiredParam) in zip(cSig.genericParameters, rSig.genericParameters) {
-      substitutions[candidateParam.name] = .genericParameter(requiredParam)
-    }
-    func normalized(_ type: SwiftType) -> SwiftType {
-      type.substituting(genericParameters: substitutions)
-    }
-    for constraint in cSig.genericRequirements {
-      let mapped: SwiftGenericRequirement
-      switch constraint {
-      case .inherits(let lhs, let rhs): mapped = .inherits(normalized(lhs), normalized(rhs))
-      case .equals(let lhs, let rhs): mapped = .equals(normalized(lhs), normalized(rhs))
-      }
-      guard rSig.genericRequirements.contains(mapped) else { return false }
-    }
-    if cSig.isThrowing, let requiredError = rSig.thrownTypedError,
-      cSig.thrownTypedError.map(normalized) != requiredError
-    {
-      return false
-    }
-
-    for (cParam, rParam) in zip(cSig.parameters, rSig.parameters) {
-      guard cParam.argumentLabel == rParam.argumentLabel,
-        normalized(cParam.type) == rParam.type,
-        cParam.convention == rParam.convention,
-        cParam.isVariadic == rParam.isVariadic
-      else {
-        return false
-      }
-    }
-
-    // Initializers produce the conforming Self, which can be a refined protocol here.
-    // A non-failable initializer can also satisfy a failable requirement.
-    if candidate.apiKind == .initializer {
-      return candidate.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark == nil
-        || requirement.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark != nil
-    }
-
-    return normalized(cSig.result.type) == rSig.result.type
-      || (cSig.result.type.isVoid && rSig.result.type.isVoid)
-  }
-
-  /// Finds the requirement implemented by a protocol extension member, if any.
-  /// Call after analysis so all declarations have been visited. Pass `AnalysisResult.extractedTypes`
-  /// to include requirements from inherited protocols.
-  public func findProtocolRequirement(
-    satisfying candidate: ExtractedFunc,
-    in extractedTypes: [SwiftTypeName: ExtractedNominalType] = [:]
-  ) -> ExtractedFunc? {
-    guard swiftNominal.kind == .protocol else { return nil }
-    var visited: Set<ObjectIdentifier> = []
-    var queue: ArraySlice<ExtractedNominalType> = [self]
-
-    while let current = queue.popFirst() {
-      guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
-
-      let pool =
-        switch candidate.apiKind {
-        case .initializer:
-          current.initializers
-        case .getter, .setter, .subscriptGetter, .subscriptSetter:
-          current.variables
-        default:
-          current.methods
-        }
-
-      if let match = pool.first(where: {
-        Self.satisfiesProtocolRequirement(candidate: candidate, requirement: $0)
-      }) {
-        return match
-      }
-
-      for inherited in current.inheritedTypes {
-        if let nominalDecl = inherited.asNominalTypeDeclaration,
-          nominalDecl.kind == .protocol,
-          let parentType = extractedTypes[nominalDecl.qualifiedName],
-          parentType.swiftNominal.identity == nominalDecl.identity
-        {
-          queue.append(parentType)
-        }
-      }
-    }
-
-    return nil
-  }
 }
 
 public struct SpecializationError: Error {
@@ -623,6 +505,78 @@ public final class ExtractedFunc: ExtractedSwiftDecl, CustomStringConvertible {
     }
 
     return overloads
+  }
+}
+
+extension ExtractedFunc {
+  /// Whether this signature can satisfy the given requirement, without type checking the implementation.
+  public func satisfies(_ requirement: ExtractedFunc) -> Bool {
+    guard self.apiKind == requirement.apiKind,
+      self.name == requirement.name,
+      self.isStatic == requirement.isStatic,
+      self.isClass == requirement.isClass
+    else {
+      return false
+    }
+
+    let cSig = self.functionSignature
+    let rSig = requirement.functionSignature
+
+    // A witness can be synchronous or non-throwing even if the requirement isn't.
+    guard !cSig.isAsync || rSig.isAsync,
+      !cSig.isThrowing || rSig.isThrowing,
+      cSig.parameters.count == rSig.parameters.count,
+      cSig.genericParameters.count == rSig.genericParameters.count
+    else {
+      return false
+    }
+    if case .instance(.inout, _) = cSig.selfParameter,
+      case .instance(.byValue, _) = rSig.selfParameter
+    {
+      return false
+    }
+
+    // Generic parameters are distinct declarations even when spelled identically.
+    var substitutions: [String: SwiftType] = [:]
+    for (candidateParam, requiredParam) in zip(cSig.genericParameters, rSig.genericParameters) {
+      substitutions[candidateParam.name] = .genericParameter(requiredParam)
+    }
+    func normalized(_ type: SwiftType) -> SwiftType {
+      type.substituting(genericParameters: substitutions)
+    }
+    for constraint in cSig.genericRequirements {
+      let mapped: SwiftGenericRequirement
+      switch constraint {
+      case .inherits(let lhs, let rhs): mapped = .inherits(normalized(lhs), normalized(rhs))
+      case .equals(let lhs, let rhs): mapped = .equals(normalized(lhs), normalized(rhs))
+      }
+      guard rSig.genericRequirements.contains(mapped) else { return false }
+    }
+    if cSig.isThrowing, let requiredError = rSig.thrownTypedError,
+      cSig.thrownTypedError.map(normalized) != requiredError
+    {
+      return false
+    }
+
+    for (cParam, rParam) in zip(cSig.parameters, rSig.parameters) {
+      guard cParam.argumentLabel == rParam.argumentLabel,
+        normalized(cParam.type) == rParam.type,
+        cParam.convention == rParam.convention,
+        cParam.isVariadic == rParam.isVariadic
+      else {
+        return false
+      }
+    }
+
+    // Initializers produce the conforming Self, which can be a refined protocol here.
+    // A non-failable initializer can also satisfy a failable requirement.
+    if self.apiKind == .initializer {
+      return self.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark == nil
+        || requirement.swiftDecl.as(InitializerDeclSyntax.self)?.optionalMark != nil
+    }
+
+    return normalized(cSig.result.type) == rSig.result.type
+      || (cSig.result.type.isVoid && rSig.result.type.isVoid)
   }
 }
 

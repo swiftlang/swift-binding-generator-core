@@ -104,6 +104,45 @@ public struct ObservedConformance {
 
 extension AnalysisResult {
 
+  /// Returns the first matching requirement in the extended protocol or its ancestors,
+  /// searching breadth-first.
+  public func protocolRequirement(forExtensionMember member: ExtractedFunc) -> ExtractedFunc? {
+    guard let decl = member.parentType?.asNominalTypeDeclaration, decl.isProtocolKind,
+      let owner = extractedTypes[decl.qualifiedName], owner.identity == decl.identity,
+      owner.protocolExtensionMethods.contains(member)
+        || owner.protocolExtensionVariables.contains(member)
+        || owner.protocolExtensionInitializers.contains(member)
+    else {
+      return nil
+    }
+
+    var visited: Set<ExtractedNominalType> = []
+    var queue: ArraySlice<ExtractedNominalType> = [owner]
+    while let current = queue.popFirst() {
+      guard visited.insert(current).inserted else { continue }
+
+      let requirements =
+        switch member.apiKind {
+        case .initializer:
+          current.initializers
+        case .getter, .setter, .subscriptGetter, .subscriptSetter:
+          current.variables
+        default:
+          current.methods
+        }
+      if let match = requirements.first(where: member.satisfies) {
+        return match
+      }
+
+      for inherited in protocolIdentities(in: current.inheritedTypes) {
+        if let parent = extractedTypes[inherited.qualifiedName], parent.identity == inherited {
+          queue.append(parent)
+        }
+      }
+    }
+    return nil
+  }
+
   /// Every nominal the analysis observed to conform to `protocolType`.
   public func typesConforming(to protocolType: SwiftNominalIdentity) -> [ObservedConformance] {
     var results: [ObservedConformance] = []
