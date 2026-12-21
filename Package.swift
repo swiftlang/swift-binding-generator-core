@@ -20,8 +20,7 @@ let package = Package(
     ),
   ],
   dependencies: [
-    .package(url: "https://github.com/swiftlang/swift-syntax", "603.0.0"..<"605.0.0"),
-    .package(url: "https://github.com/swiftlang/swift-subprocess.git", "0.4.0"..<"0.5.0", traits: ["SubprocessFoundation"]),
+    .package(url: "https://github.com/swiftlang/swift-syntax", "603.0.0"..<"605.0.0")
   ],
   targets: [
     .target(
@@ -57,8 +56,7 @@ let package = Package(
     .executableTarget(
       name: "StaticBuildConfigPluginExecutable",
       dependencies: [
-        .product(name: "Subprocess", package: "swift-subprocess"),
-        .product(name: "SwiftIfConfig", package: "swift-syntax"),
+        .product(name: "SwiftIfConfig", package: "swift-syntax")
       ]
     ),
 
