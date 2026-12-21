@@ -13,34 +13,48 @@
 //===----------------------------------------------------------------------===//
 
 import Foundation
-import Subprocess
 import SwiftIfConfig
 
 @main struct StaticBuildConfigPluginExecutable {
-  static func main() async throws {
+  static func main() throws {
     let args = CommandLine.arguments
     guard args.count > 1 else {
-      print("Usage: \(args[0]) <destination_path>")
-      return
+      fail("Usage: \(args[0]) <destination_path> [<swiftc_path>]")
     }
     let dst = URL(fileURLWithPath: args[1])
 
-    let data = try await loadStaticBuildConfig()
+    let data = try loadStaticBuildConfig(swiftc: args.dropFirst(2).first)
     try data.write(to: dst, options: .atomic)
   }
 
-  static func loadStaticBuildConfig() async throws -> Data {
+  static func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(EXIT_FAILURE)
+  }
+
+  static func loadStaticBuildConfig(swiftc: String?) throws -> Data {
     #if compiler(>=6.3)
-    let result = try await run(
-      .name("swift"),
-      arguments: ["frontend", "-print-static-build-config", "-target", "aarch64-unknown-linux-gnu"],
-      output: .data(limit: 65536),
-      error: .string(limit: 65536)
-    )
-    if let error = result.standardError, !error.isEmpty {
-      fatalError(error)
+    guard let swiftc else {
+      fail("Missing the path to swiftc")
     }
-    return result.standardOutput
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: swiftc)
+    process.arguments = ["-frontend", "-print-static-build-config", "-target", "aarch64-unknown-linux-gnu"]
+    let output = Pipe()
+    process.standardOutput = output
+    try process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    switch process.terminationReason {
+    case .exit where process.terminationStatus == 0:
+      return data
+    case .exit:
+      fail("\(swiftc) -frontend -print-static-build-config exited with status \(process.terminationStatus)")
+    case .uncaughtSignal:
+      fail("\(swiftc) -frontend -print-static-build-config was terminated by signal \(process.terminationStatus)")
+    @unknown default:
+      fail("\(swiftc) -frontend -print-static-build-config failed")
+    }
     #else
     #if compiler(>=6.2)
     let configuration = StaticBuildConfiguration(
