@@ -112,6 +112,13 @@ private let swiftSourceFile: SourceFileSyntax = """
 
   public struct Set<Element> {}
 
+  public struct Span<Element: ~Copyable>: ~Escapable {}
+  public struct MutableSpan<Element: ~Copyable>: ~Copyable, ~Escapable {}
+  public struct RawSpan: ~Escapable {}
+  public struct MutableRawSpan: ~Copyable, ~Escapable {}
+  public struct OutputSpan<Element: ~Copyable>: ~Copyable, ~Escapable {}
+  public struct OutputRawSpan: ~Copyable, ~Escapable {}
+
   public protocol Error {}
 
   // FIXME: Support 'typealias Void = ()'

@@ -43,6 +43,12 @@ public enum SwiftKnownType: Equatable {
   case array(_ element: SwiftType)
   case dictionary(_ key: SwiftType, _ value: SwiftType)
   case set(_ element: SwiftType)
+  case span(_ element: SwiftType)
+  case mutableSpan(_ element: SwiftType)
+  case rawSpan
+  case mutableRawSpan
+  case outputSpan(_ element: SwiftType)
+  case outputRawSpan
 
   // Foundation
   case foundationDataProtocol
@@ -102,6 +108,18 @@ public enum SwiftKnownType: Equatable {
     case .set:
       guard let arg = genericArguments?.first else { return nil }
       self = .set(arg)
+    case .span:
+      guard let arg = genericArguments?.first else { return nil }
+      self = .span(arg)
+    case .mutableSpan:
+      guard let arg = genericArguments?.first else { return nil }
+      self = .mutableSpan(arg)
+    case .rawSpan: self = .rawSpan
+    case .mutableRawSpan: self = .mutableRawSpan
+    case .outputSpan:
+      guard let arg = genericArguments?.first else { return nil }
+      self = .outputSpan(arg)
+    case .outputRawSpan: self = .outputRawSpan
     case .foundationDataProtocol: self = .foundationDataProtocol
     case .essentialsDataProtocol: self = .essentialsDataProtocol
     case .foundationData: self = .foundationData
@@ -145,6 +163,12 @@ public enum SwiftKnownType: Equatable {
     case .array: .array
     case .dictionary: .dictionary
     case .set: .set
+    case .span: .span
+    case .mutableSpan: .mutableSpan
+    case .rawSpan: .rawSpan
+    case .mutableRawSpan: .mutableRawSpan
+    case .outputSpan: .outputSpan
+    case .outputRawSpan: .outputRawSpan
     case .foundationDataProtocol: .foundationDataProtocol
     case .essentialsDataProtocol: .essentialsDataProtocol
     case .foundationData: .foundationData
@@ -189,6 +213,12 @@ public enum SwiftKnownTypeDeclKind: String, Hashable {
   case array = "Swift.Array"
   case dictionary = "Swift.Dictionary"
   case set = "Swift.Set"
+  case span = "Swift.Span"
+  case mutableSpan = "Swift.MutableSpan"
+  case rawSpan = "Swift.RawSpan"
+  case mutableRawSpan = "Swift.MutableRawSpan"
+  case outputSpan = "Swift.OutputSpan"
+  case outputRawSpan = "Swift.OutputRawSpan"
 
   // Foundation
   case foundationDataProtocol = "Foundation.DataProtocol"
