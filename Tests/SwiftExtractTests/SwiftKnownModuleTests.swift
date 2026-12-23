@@ -28,6 +28,8 @@ struct SwiftKnownModuleSuite {
     "Bool", "String",
     "Array", "Dictionary", "Set", "Optional",
     "OpaquePointer",
+    "Span", "MutableSpan", "RawSpan", "MutableRawSpan",
+    "OutputSpan", "OutputRawSpan",
   ])
   func swiftModuleContains(_ typeName: String) throws {
     let table = SwiftKnownModule.swift.symbolTable

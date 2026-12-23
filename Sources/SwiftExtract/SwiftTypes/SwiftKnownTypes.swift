@@ -145,6 +145,45 @@ public struct SwiftKnownTypes {
     )
   }
 
+  public func span(_ elementType: SwiftType) -> SwiftType {
+    .nominal(
+      SwiftNominalType(
+        nominalTypeDecl: symbolTable[.span],
+        genericArguments: [elementType]
+      )
+    )
+  }
+
+  public func mutableSpan(_ elementType: SwiftType) -> SwiftType {
+    .nominal(
+      SwiftNominalType(
+        nominalTypeDecl: symbolTable[.mutableSpan],
+        genericArguments: [elementType]
+      )
+    )
+  }
+
+  public var rawSpan: SwiftType {
+    .nominal(SwiftNominalType(nominalTypeDecl: symbolTable[.rawSpan]))
+  }
+
+  public var mutableRawSpan: SwiftType {
+    .nominal(SwiftNominalType(nominalTypeDecl: symbolTable[.mutableRawSpan]))
+  }
+
+  public func outputSpan(_ elementType: SwiftType) -> SwiftType {
+    .nominal(
+      SwiftNominalType(
+        nominalTypeDecl: symbolTable[.outputSpan],
+        genericArguments: [elementType]
+      )
+    )
+  }
+
+  public var outputRawSpan: SwiftType {
+    .nominal(SwiftNominalType(nominalTypeDecl: symbolTable[.outputRawSpan]))
+  }
+
   /// Returns the known representative concrete type if there is one for the
   /// given protocol kind. E.g. `Data` for `DataProtocol`
   public func representativeType(of knownProtocol: SwiftKnownTypeDeclKind) -> SwiftType? {
